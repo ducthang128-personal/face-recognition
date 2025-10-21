@@ -327,7 +327,7 @@ class HikvisionFaceDetector:
     def __init__(self, ip_address, username, password, channel_id="1", camera_id=1):
         self.scale_y = 1.0
         self.scale_x = 1.0
-        self.max_buffer_frame = 32
+        self.max_buffer_frame = 128
         self.ip_address = ip_address
         self.username = username
         self.password = password
@@ -689,8 +689,14 @@ class HikvisionFaceDetector:
             return None
 
     def process_frames(self):
-        """Thread để xử lý face detection và recognition"""
+        """Thread để xử lý face detection và recognition với adaptive frame processing"""
         logger.info("🎬 Starting frame processing...")
+
+        # Biến cho adaptive frame processing
+        default_process_every_n_frames = 3  # Giá trị mặc định khi không có khuôn mặt
+        active_process_every_n_frames = 1  # Giá trị khi có khuôn mặt
+        consecutive_empty_frames = 0  # Đếm số frame liên tiếp không có khuôn mặt
+        empty_frames_threshold = 3  # Số frame trống trước khi quay về skip mode
 
         while self.running:
             try:
@@ -703,8 +709,14 @@ class HikvisionFaceDetector:
                 frame_720p = self.frame_720p_queue.get()
                 frame_8mp = self.frame_8mp_queue.get()
 
+                # Tăng frame counter
                 self.frame_counter += 1
-                if self.frame_counter % self.process_every_n_frames != 0:
+
+                # Skip frame dựa trên process_every_n_frames hiện tại
+                should_process = (self.frame_counter % self.process_every_n_frames == 0)
+
+                if not should_process:
+                    # Chỉ hiển thị với active persons hiện có
                     display_frame = frame_720p.copy()
 
                     for person_id, info in self.active_persons.items():
@@ -720,15 +732,24 @@ class HikvisionFaceDetector:
                     if cv2.waitKey(1) & 0xFF == ord('q'):
                         self.running = False
                     continue
-                else:
-                    self.frame_counter = 0
 
+                # Reset frame counter khi xử lý
+                self.frame_counter = 0
+
+                # Detect faces
                 faces = self.detect_faces_720p(frame_720p)
                 display_frame = frame_720p.copy()
 
-                self.cleanup_active_persons()
-
+                # 🎯 ADAPTIVE FRAME PROCESSING LOGIC
                 if len(faces) > 0:
+                    # ✅ CÓ KHUÔN MẶT - Chuyển sang xử lý mọi frame
+                    if self.process_every_n_frames != active_process_every_n_frames:
+                        logger.info(f"🔄 Adaptive mode: ACTIVE (processing every frame)")
+                        self.process_every_n_frames = active_process_every_n_frames
+
+                    # Reset counter
+                    consecutive_empty_frames = 0
+
                     logger.info(f"👤 Phát hiện {len(faces)} khuôn mặt")
 
                     current_time = time.time()
@@ -739,6 +760,7 @@ class HikvisionFaceDetector:
                     for i, face in enumerate(faces):
                         x, y, w, h = self.scale_face_coords(face)
 
+                        # Boundary check
                         x = max(0, x)
                         y = max(0, y)
                         w = min(w, frame_8mp.shape[1] - x)
@@ -782,7 +804,7 @@ class HikvisionFaceDetector:
                                 # Vẽ face info lên display frame
                                 self.draw_face_info(display_frame, face, recognition_result)
 
-                                # Lưu processed frame (có face box)
+                                # Lưu processed frame
                                 processed_frame_path = self.save_processed_frame(
                                     display_frame.copy(),
                                     face_timestamp,
@@ -803,7 +825,8 @@ class HikvisionFaceDetector:
                                         'frame_size': f"{frame_8mp.shape[1]}x{frame_8mp.shape[0]}",
                                         'detection_time': datetime.now().isoformat(),
                                         'face_index': i + 1,
-                                        'total_faces_in_frame': len(faces)
+                                        'total_faces_in_frame': len(faces),
+                                        'processing_mode': 'active'
                                     }
                                 )
 
@@ -825,6 +848,7 @@ class HikvisionFaceDetector:
                                     except Exception as e:
                                         logger.error(f"❌ Error emitting detection: {e}")
 
+                                # Update active persons
                                 self.active_persons[person_id] = {
                                     'last_update': current_time,
                                     'face_rect': face,
@@ -840,11 +864,32 @@ class HikvisionFaceDetector:
                                           (0, 0, 255), 2)
 
                 else:
+                    # ❌ KHÔNG CÓ KHUÔN MẶT
+                    consecutive_empty_frames += 1
+
+                    # Chuyển về skip mode sau một số frame trống liên tiếp
+                    if consecutive_empty_frames >= empty_frames_threshold:
+                        if self.process_every_n_frames != default_process_every_n_frames:
+                            logger.info(f"🔄 Adaptive mode: IDLE (processing every {default_process_every_n_frames} frames)")
+                            self.process_every_n_frames = default_process_every_n_frames
+                            consecutive_empty_frames = 0  # Reset counter
+
+                    # Vẫn hiển thị active persons (nếu có)
                     for person_id, info in self.active_persons.items():
                         if 'face_rect' in info:
                             self.draw_face_info(display_frame, info['face_rect'], info['display_info'])
 
+                # Cleanup active persons
+                self.cleanup_active_persons()
+
+                # Draw FPS và status info
                 self.draw_fps_info(display_frame)
+
+                # Thêm indicator cho processing mode
+                mode_text = f"Mode: {'ACTIVE' if self.process_every_n_frames == 1 else f'IDLE (1/{self.process_every_n_frames})'}"
+                mode_color = (0, 255, 0) if self.process_every_n_frames == 1 else (100, 100, 100)
+                cv2.putText(display_frame, mode_text, (15, display_frame.shape[0] - 15),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, mode_color, 2)
 
                 # Stream to webapp
                 self.stream_frame_to_webapp(display_frame)
@@ -860,10 +905,19 @@ class HikvisionFaceDetector:
                 elif key == ord('l'):
                     log_stats = self.detection_logger.get_statistics()
                     logger.info(f"📝 Log Statistics: {log_stats}")
-
+                elif key == ord('m'):
+                    # Toggle manual mode
+                    if self.process_every_n_frames == 1:
+                        self.process_every_n_frames = default_process_every_n_frames
+                        logger.info(f"⚙️  Manual mode: IDLE (1/{default_process_every_n_frames})")
+                    else:
+                        self.process_every_n_frames = active_process_every_n_frames
+                        logger.info(f"⚙️  Manual mode: ACTIVE (every frame)")
 
             except Exception as e:
                 logger.error(f"❌ Error in processing loop: {e}")
+                import traceback
+                traceback.print_exc()
                 time.sleep(0.1)
 
     def start(self):
