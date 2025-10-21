@@ -1,0 +1,6 @@
+/faces/
+/models/
+/face_detection_logs.db
+**.log
+/venv_face_recognition/
+/.idea/**

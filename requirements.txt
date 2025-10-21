@@ -1,0 +1,25 @@
+# Core Computer Vision Libraries
+opencv-python>=4.9.0
+dlib>=19.24.2
+numpy>=1.26.0
+
+# Vector Database
+qdrant-client>=1.7.0
+
+# Web Framework
+Flask>=3.0.0
+Flask-SocketIO>=5.3.5
+
+# WebSocket Client
+python-socketio[client]>=5.10.0
+
+# ASGI Server for Flask-SocketIO
+eventlet>=0.33.3
+
+# Additional dependencies
+Werkzeug>=3.0.1
+python-engineio>=4.8.0
+bidict>=0.22.1
+
+# Optional but recommended
+python-dotenv>=1.0.0

@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <title> Giam sat vao ra | Thang Loi Group Gallery </title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 10px;
+        }
+
+        .container {
+            max-width: 1800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            overflow: hidden;
+            height: calc(100vh - 20px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 24px;
+            margin-bottom: 3px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 13px;
+        }
+
+        .content {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Left Sidebar - Persons List */
+        .sidebar-left {
+            width: 280px;
+            background: #f8f9fa;
+            border-right: 1px solid #dee2e6;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        /* Right Sidebar - Video Stream + Recent Detections */
+        .sidebar-right {
+            width: 320px;
+            background: #f8f9fa;
+            border-left: 1px solid #dee2e6;
+            overflow-y: auto;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Center Panel - Details */
+        .main-content {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .sidebar-header {
+            padding: 12px 15px;
+            background: #e9ecef;
+            border-bottom: 1px solid #dee2e6;
+            font-weight: 600;
+            color: #495057;
+            font-size: 14px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        /* Video Stream */
+        .video-container {
+            background: #000;
+            position: relative;
+            padding-top: 56.25%; /* 16:9 aspect ratio */
+            margin: 10px;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .video-container img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .video-status {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        .status-indicator.connected {
+            background: #28a745;
+        }
+
+        .status-indicator.disconnected {
+            background: #dc3545;
+        }
+
+        /* Person List */
+        .person-list, .detection-list {
+            list-style: none;
+        }
+
+        .person-item, .detection-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #dee2e6;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .person-item:hover, .detection-item:hover {
+            background: #e9ecef;
+        }
+
+        .person-item.active, .detection-item.active {
+            background: #667eea;
+            color: white;
+        }
+
+        .person-item-name, .detection-item-name {
+            font-weight: 600;
+            margin-bottom: 4px;
+            font-size: 13px;
+        }
+
+        .person-item-info, .detection-item-info {
+            font-size: 11px;
+            opacity: 0.7;
+            margin-bottom: 2px;
+        }
+
+        .detection-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .detection-badge {
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        .detection-badge.new {
+            background: #ffc107;
+            color: #000;
+        }
+
+        .detection-badge.known {
+            background: #28a745;
+            color: white;
+        }
+
+        .detection-count-badge {
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 10px;
+            font-weight: 600;
+            background: #667eea;
+            color: white;
+            margin-left: 5px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #6c757d;
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            color: #495057;
+            font-size: 13px;
+        }
+
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 5px;
+            font-size: 13px;
+            transition: border-color 0.3s;
+        }
+
+        .form-group input:focus, .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .form-group input[readonly] {
+            background: #e9ecef;
+            cursor: not-allowed;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .thumbnails {
+            margin-top: 20px;
+        }
+
+        .thumbnails-header {
+            font-weight: 600;
+            color: #495057;
+            margin-bottom: 12px;
+            font-size: 14px;
+        }
+
+        .thumbnails-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+        }
+
+        .thumbnail {
+            position: relative;
+            padding-top: 100%;
+            background: #f8f9fa;
+            border-radius: 6px;
+            overflow: hidden;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+
+        .thumbnail:hover {
+            transform: scale(1.05);
+        }
+
+        .thumbnail img {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 8px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #c82333;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(220, 53, 69, 0.4);
+        }
+
+        .alert {
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            display: none;
+            font-size: 13px;
+        }
+
+        .alert.show {
+            display: block;
+        }
+
+        .alert-success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .alert-error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 30px;
+            color: #6c757d;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .merge-section {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 5px;
+            padding: 12px;
+            margin-bottom: 15px;
+        }
+
+        .merge-section h3 {
+            color: #856404;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .merge-section p {
+            color: #856404;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .processed-frame-display {
+            margin-top: 20px;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .processed-frame-display img {
+            width: 100%;
+            height: auto;
+            display: block;
+            cursor: pointer;
+            transition: transform 0.2s;
+            background: #f8f9fa;
+            min-height: 200px;
+        }
+
+        .processed-frame-display img:hover {
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .processed-frame-display img[src=""] {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+        }
+
+        @keyframes loading {
+            0% {
+                background-position: 200% 0;
+            }
+            100% {
+                background-position: -200% 0;
+            }
+        }
+
+        .processed-frame-header {
+            background: #f8f9fa;
+            padding: 10px 15px;
+            font-weight: 600;
+            font-size: 13px;
+            color: #495057;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .zoom-hint {
+            font-size: 11px;
+            color: #6c757d;
+            font-weight: normal;
+        }
+
+        .detection-time {
+            font-size: 10px;
+            color: #6c757d;
+            margin-top: 2px;
+        }
+
+        /* Image modal for zoom */
+        .image-modal {
+            display: none;
+            position: fixed;
+            z-index: 10000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            overflow: auto;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+            to {
+                opacity: 1;
+            }
+        }
+
+        .image-modal img {
+            margin: auto;
+            display: block;
+            max-width: 95%;
+            max-height: 95%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            animation: zoomIn 0.3s;
+        }
+
+        @keyframes zoomIn {
+            from {
+                transform: translate(-50%, -50%) scale(0.7);
+                opacity: 0;
+            }
+            to {
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 1;
+            }
+        }
+
+        .image-modal-close {
+            position: absolute;
+            top: 20px;
+            right: 35px;
+            color: #f1f1f1;
+            font-size: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+            z-index: 10001;
+        }
+
+        .image-modal-close:hover {
+            color: #bbb;
+        }
+
+        /* Scrollbar styling */
+        .sidebar-left::-webkit-scrollbar,
+        .sidebar-right::-webkit-scrollbar,
+        .main-content::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .sidebar-left::-webkit-scrollbar-track,
+        .sidebar-right::-webkit-scrollbar-track,
+        .main-content::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        .sidebar-left::-webkit-scrollbar-thumb,
+        .sidebar-right::-webkit-scrollbar-thumb,
+        .main-content::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 4px;
+        }
+
+        .sidebar-left::-webkit-scrollbar-thumb:hover,
+        .sidebar-right::-webkit-scrollbar-thumb:hover,
+        .main-content::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+        /* Image gallery for detections */
+        .image-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .gallery-item {
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .gallery-item:hover {
+            transform: scale(1.05);
+        }
+
+        .gallery-item img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .gallery-label {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 5px 8px;
+            font-size: 11px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>🎭 Face Identity Management - Real-time</h1>
+        <p>Quản lý và cập nhật thông tin định danh khuôn mặt theo thời gian thực</p>
+    </div>
+
+    <div class="content">
+        <!-- Left Sidebar - Persons List -->
+        <div class="sidebar-left">
+            <div class="sidebar-header">
+                Danh sách định danh (<span id="person-count">0</span>)
+            </div>
+            <ul class="person-list" id="person-list">
+                <li class="loading">
+                    <div class="spinner"></div>
+                    Đang tải dữ liệu...
+                </li>
+            </ul>
+        </div>
+
+        <!-- Center Panel - Details -->
+        <div class="main-content" id="main-content">
+            <div class="empty-state">
+                <div class="empty-state-icon">👈</div>
+                <h3>Chọn một người từ danh sách</h3>
+                <p>Chọn một định danh từ danh sách bên trái hoặc một detection từ bên phải để xem chi tiết</p>
+            </div>
+        </div>
+
+        <!-- Right Sidebar - Video Stream + Recent Detections -->
+        <div class="sidebar-right">
+            <div class="sidebar-header">
+                📹 Live Stream
+                <span class="status-indicator" id="ws-status"></span>
+            </div>
+
+            <div class="video-container">
+                <img alt="No stream" id="video-stream" src="" style="display: none;">
+                <div class="video-status">
+                    <span class="status-indicator" id="stream-indicator"></span>
+                    <span id="stream-status-text">Connecting...</span>
+                </div>
+            </div>
+
+            <div class="sidebar-header" style="margin-top: 10px;">
+                🔥 Phát hiện gần đây (<span id="detection-count">0</span>)
+            </div>
+            <ul class="detection-list" id="detection-list">
+                <li class="loading">
+                    <div class="spinner"></div>
+                    Đang tải...
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Image Zoom Modal -->
+<div class="image-modal" id="imageModal" onclick="closeImageModal()">
+    <span class="image-modal-close">&times;</span>
+    <img alt="Zoomed image" id="modalImage" src="">
+</div>
+
+<script>
+    // WebSocket connection
+    const socket = io();
+
+    let currentPersonId = null;
+    let currentDetectionId = null;
+    let currentSelectionType = null; // 'person' or 'detection'
+    let allPersons = [];
+    let recentDetections = [];
+    let videoStreamActive = false;
+    let frameCount = 0;
+    let lastFrameTime = Date.now();
+    let lastDetectionPersonId = null; // Track last detected person_id
+
+    // WebSocket event handlers
+    socket.on('connect', () => {
+        console.log('✅ Connected to WebSocket server');
+        updateConnectionStatus(true);
+        updateStreamStatus(false, 'Waiting for stream...');
+        socket.emit('request_recent_detections', {limit: 10});
+    });
+
+    socket.on('disconnect', () => {
+        console.log('❌ Disconnected from WebSocket server');
+        updateConnectionStatus(false);
+        updateStreamStatus(false, 'Disconnected');
+        videoStreamActive = false;
+    });
+
+    socket.on('connect_error', (error) => {
+        console.error('Connection error:', error);
+        updateConnectionStatus(false);
+        updateStreamStatus(false, 'Connection error');
+    });
+
+    socket.on('camera_status', (data) => {
+        console.log('📹 Camera status:', data);
+        if (data.status === 'connected') {
+            updateStreamStatus(false, 'Camera connected, waiting for frames...');
+        }
+    });
+
+    socket.on('video_frame', (data) => {
+        const img = document.getElementById('video-stream');
+        img.src = 'data:image/jpeg;base64,' + data.frame;
+        img.style.display = 'block';
+
+        frameCount++;
+        const now = Date.now();
+        const elapsed = (now - lastFrameTime) / 1000;
+
+        if (elapsed >= 1.0) {
+            const fps = frameCount / elapsed;
+            console.log(`📊 Stream FPS: ${fps.toFixed(1)}`);
+            frameCount = 0;
+            lastFrameTime = now;
+        }
+
+        if (!videoStreamActive) {
+            videoStreamActive = true;
+            updateStreamStatus(true, 'Live');
+            console.log('✅ Video stream started');
+        }
+    });
+
+    socket.on('new_detection', (data) => {
+        console.log('🆕 New detection:', data);
+
+        // Check if this is a different person from the last detection
+        const personId = data.person_id;
+
+        if (personId !== lastDetectionPersonId) {
+            // New person detected - play sound and reload list
+            console.log(`🎯 Person changed: ${lastDetectionPersonId} → ${personId}`);
+            playNotificationSound();
+            loadRecentDetections();
+
+            // Flash/highlight effect for new person
+            flashNewDetectionIndicator(data.person_name, data.is_new);
+        } else {
+            // Same person - just update counter without reloading list
+            console.log(`♻️ Same person detected: ${personId} (skipping reload)`);
+            updateSamePersonCounter(personId);
+        }
+
+        // Update last detection person_id
+        lastDetectionPersonId = personId;
+    });
+
+    socket.on('recent_detections', (data) => {
+        recentDetections = data.detections;
+        displayRecentDetections();
+    });
+
+    socket.on('person_updated', (data) => {
+        console.log('✏️ Person updated:', data);
+        loadPersons();
+        // Also reload detections to update names
+        loadRecentDetections();
+    });
+
+    socket.on('person_merged', (data) => {
+        console.log('🔀 Person merged:', data);
+        loadPersons();
+        loadRecentDetections();
+    });
+
+    socket.on('person_deleted', (data) => {
+        console.log('🗑️ Person deleted:', data);
+        loadPersons();
+        if (currentPersonId === data.person_id) {
+            clearMainContent();
+        }
+    });
+
+    // Update connection status
+    function updateConnectionStatus(connected) {
+        const indicator = document.getElementById('ws-status');
+        indicator.className = 'status-indicator ' + (connected ? 'connected' : 'disconnected');
+    }
+
+    // Update stream status
+    function updateStreamStatus(active, message) {
+        const indicator = document.getElementById('stream-indicator');
+        const text = document.getElementById('stream-status-text');
+
+        indicator.className = 'status-indicator ' + (active ? 'connected' : 'disconnected');
+        text.textContent = message || (active ? 'Live' : 'No stream');
+    }
+
+    // Flash indicator for new person detection
+    function flashNewDetectionIndicator(personName, isNew) {
+        // Create flash notification
+        const notification = document.createElement('div');
+        notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: ${isNew ? 'linear-gradient(135deg, #ffc107 0%, #ff9800 100%)' : 'linear-gradient(135deg, #28a745 0%, #20c997 100%)'};
+                color: white;
+                padding: 15px 25px;
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                z-index: 10000;
+                font-weight: 600;
+                animation: slideInRight 0.3s ease-out;
+            `;
+
+        notification.innerHTML = `
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 20px;">${isNew ? '🆕' : '✅'}</span>
+                    <div>
+                        <div style="font-size: 14px;">${isNew ? 'NEW PERSON' : 'RECOGNIZED'}</div>
+                        <div style="font-size: 12px; opacity: 0.9;">${personName}</div>
+                    </div>
+                </div>
+            `;
+
+        document.body.appendChild(notification);
+
+        // Add animation
+        const style = document.createElement('style');
+        style.textContent = `
+                @keyframes slideInRight {
+                    from {
+                        transform: translateX(400px);
+                        opacity: 0;
+                    }
+                    to {
+                        transform: translateX(0);
+                        opacity: 1;
+                    }
+                }
+                @keyframes slideOutRight {
+                    from {
+                        transform: translateX(0);
+                        opacity: 1;
+                    }
+                    to {
+                        transform: translateX(400px);
+                        opacity: 0;
+                    }
+                }
+            `;
+        document.head.appendChild(style);
+
+        // Remove after 3 seconds
+        setTimeout(() => {
+            notification.style.animation = 'slideOutRight 0.3s ease-in';
+            setTimeout(() => {
+                document.body.removeChild(notification);
+                document.head.removeChild(style);
+            }, 300);
+        }, 3000);
+    }
+
+    // Update counter for same person repeated detection
+    function updateSamePersonCounter(personId) {
+        // Find the detection item in the list
+        const items = document.querySelectorAll('.detection-item');
+        if (items.length === 0) return;
+
+        // Check if the first item is for this person
+        const firstItem = items[0];
+        const firstItemPersonId = recentDetections[0]?.person_id;
+
+        if (firstItemPersonId === personId) {
+            // Add a subtle pulse effect to show it's being updated
+            firstItem.style.animation = 'pulse 0.5s ease-in-out';
+            setTimeout(() => {
+                firstItem.style.animation = '';
+            }, 500);
+        }
+
+        // Add pulse animation style if not exists
+        if (!document.getElementById('pulse-style')) {
+            const style = document.createElement('style');
+            style.id = 'pulse-style';
+            style.textContent = `
+                    @keyframes pulse {
+                        0%, 100% { transform: scale(1); }
+                        50% { transform: scale(1.02); background: #e3f2fd; }
+                    }
+                `;
+            document.head.appendChild(style);
+        }
+    }
+
+    // Play notification sound
+    function playNotificationSound() {
+        // Simple beep using Web Audio API
+        try {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            oscillator.frequency.value = 800;
+            oscillator.type = 'sine';
+
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.1);
+        } catch (e) {
+            console.log('Audio notification not supported');
+        }
+    }
+
+    // Load persons list
+    async function loadPersons() {
+        try {
+            const response = await fetch('/api/persons');
+            allPersons = await response.json();
+
+            const personList = document.getElementById('person-list');
+            const personCount = document.getElementById('person-count');
+
+            personCount.textContent = allPersons.length;
+
+            if (allPersons.length === 0) {
+                personList.innerHTML = '<li style="padding: 15px; text-align: center; color: #6c757d; font-size: 12px;">Chưa có dữ liệu</li>';
+                return;
+            }
+
+            personList.innerHTML = allPersons.map(person => `
+                    <li class="person-item ${currentPersonId === person.person_id && currentSelectionType === 'person' ? 'active' : ''}" data-person-id="${person.person_id}">
+                        <div class="person-item-name">${person.person_name}</div>
+                        <div class="person-item-info">
+                            ${person.id_number ? 'CCCD: ' + person.id_number : 'Chưa có CCCD'}
+                        </div>
+                        <div class="person-item-info">
+                            ${person.group_name || 'Chưa có đơn vị'} • ${person.face_count} khuôn mặt
+                        </div>
+                    </li>
+                `).join('');
+
+            document.querySelectorAll('.person-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const personId = item.dataset.personId;
+                    selectPerson(personId);
+                });
+            });
+
+        } catch (error) {
+            console.error('Error loading persons:', error);
+        }
+    }
+
+    // Load recent detections
+    async function loadRecentDetections() {
+        try {
+            const response = await fetch('/api/recent_detections?limit=10');
+            recentDetections = await response.json();
+            displayRecentDetections();
+        } catch (error) {
+            console.error('Error loading recent detections:', error);
+        }
+    }
+
+    // Display recent detections
+    function displayRecentDetections() {
+        const detectionList = document.getElementById('detection-list');
+        const detectionCount = document.getElementById('detection-count');
+
+        detectionCount.textContent = recentDetections.length;
+
+        if (recentDetections.length === 0) {
+            detectionList.innerHTML = '<li style="padding: 15px; text-align: center; color: #6c757d; font-size: 12px;">Chưa có phát hiện</li>';
+            return;
+        }
+
+        // Group consecutive detections by person_id
+        const groupedDetections = [];
+        let currentGroup = null;
+
+        for (let i = 0; i < recentDetections.length; i++) {
+            const detection = recentDetections[i];
+
+            if (!currentGroup || currentGroup.person_id !== detection.person_id) {
+                // Start new group
+                if (currentGroup) {
+                    groupedDetections.push(currentGroup);
+                }
+                currentGroup = {
+                    ...detection,
+                    count: 1,
+                    latest_timestamp: detection.detection_timestamp,
+                    first_detection_id: detection.id
+                };
+            } else {
+                // Same person - increment count
+                currentGroup.count++;
+                // Keep the latest timestamp and first detection_id
+            }
+        }
+
+        // Add last group
+        if (currentGroup) {
+            groupedDetections.push(currentGroup);
+        }
+
+        // Display grouped detections
+        detectionList.innerHTML = groupedDetections.map(detection => {
+            const timestamp = new Date(detection.latest_timestamp);
+            const timeStr = timestamp.toLocaleTimeString('vi-VN');
+            const isMultiple = detection.count > 1;
+
+            return `
+                    <li class="detection-item ${currentDetectionId === detection.first_detection_id && currentSelectionType === 'detection' ? 'active' : ''}"
+                        data-detection-id="${detection.first_detection_id}"
+                        ${isMultiple ? 'style="border-left: 3px solid #667eea;"' : ''}>
+                        <div style="flex: 1;">
+                            <div class="detection-item-name">
+                                ${detection.person_name}
+                                <span class="detection-badge ${detection.is_new ? 'new' : 'known'}">
+                                    ${detection.is_new ? 'NEW' : 'KNOWN'}
+                                </span>
+                                ${isMultiple ? `<span class="detection-count-badge">${detection.count}x</span>` : ''}
+                            </div>
+                            <div class="detection-item-info">
+                                ${Math.round(detection.similarity * 100)}% • Cam ${detection.camera_id}
+                                ${isMultiple ? ` • ${detection.count} lần` : ''}
+                            </div>
+                            <div class="detection-time">${timeStr}</div>
+                        </div>
+                    </li>
+                `;
+        }).join('');
+
+        document.querySelectorAll('.detection-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const detectionId = parseInt(item.dataset.detectionId);
+                selectDetection(detectionId);
+            });
+        });
+    }
+
+    // Select person
+    async function selectPerson(personId) {
+        currentPersonId = personId;
+        currentDetectionId = null;
+        currentSelectionType = 'person';
+
+        document.querySelectorAll('.person-item').forEach(item => {
+            item.classList.remove('active');
+            if (item.dataset.personId === personId) {
+                item.classList.add('active');
+            }
+        });
+
+        document.querySelectorAll('.detection-item').forEach(item => {
+            item.classList.remove('active');
+        });
+
+        const mainContent = document.getElementById('main-content');
+        mainContent.innerHTML = '<div class="loading"><div class="spinner"></div>Đang tải...</div>';
+
+        try {
+            const response = await fetch(`/api/person/${personId}`);
+            const person = await response.json();
+            displayPersonDetails(person);
+        } catch (error) {
+            console.error('Error loading person details:', error);
+            mainContent.innerHTML = '<div class="alert alert-error show">Lỗi khi tải thông tin người</div>';
+        }
+    }
+
+    // Select detection
+    async function selectDetection(detectionId) {
+        currentDetectionId = detectionId;
+        currentPersonId = null;
+        currentSelectionType = 'detection';
+
+        document.querySelectorAll('.detection-item').forEach(item => {
+            item.classList.remove('active');
+            if (parseInt(item.dataset.detectionId) === detectionId) {
+                item.classList.add('active');
+            }
+        });
+
+        document.querySelectorAll('.person-item').forEach(item => {
+            item.classList.remove('active');
+        });
+
+        const mainContent = document.getElementById('main-content');
+        mainContent.innerHTML = '<div class="loading"><div class="spinner"></div>Đang tải...</div>';
+
+        try {
+            const response = await fetch(`/api/detection/${detectionId}`);
+            const detection = await response.json();
+
+            // Get person details for this detection
+            const personResponse = await fetch(`/api/person/${detection.person_id}`);
+            const person = await personResponse.json();
+
+            displayDetectionDetails(detection, person);
+        } catch (error) {
+            console.error('Error loading detection details:', error);
+            mainContent.innerHTML = '<div class="alert alert-error show">Lỗi khi tải thông tin phát hiện</div>';
+        }
+    }
+
+    // Display person details
+    function displayPersonDetails(person) {
+        const mainContent = document.getElementById('main-content');
+
+        const thumbnailsHtml = person.thumbnails.length > 0 ? `
+                <div class="thumbnails">
+                    <div class="thumbnails-header">Ảnh khuôn mặt đã lưu (${person.thumbnails.length})</div>
+                    <div class="thumbnails-grid">
+                        ${person.thumbnails.slice(0, 12).map(thumb => `
+                            <div class="thumbnail" onclick="openImageModal('${thumb.path}')">
+                                <img src="${thumb.path}" alt="${thumb.filename}">
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : '<p style="color: #6c757d; margin-top: 15px; font-size: 13px;">Chưa có ảnh khuôn mặt</p>';
+
+        mainContent.innerHTML = `
+                <div id="alert-container"></div>
+
+                <h2 style="margin-bottom: 15px; color: #495057; font-size: 18px;">Thông tin định danh</h2>
+
+                <div class="merge-section">
+                    <h3>⚠️ Gộp định danh</h3>
+                    <p>Nhập Person ID để gộp định danh này vào một định danh khác.</p>
+                    <div class="form-group" style="margin-bottom: 8px;">
+                        <input type="text" id="merge-with" placeholder="Nhập Person ID đích để gộp...">
+                    </div>
+                    <button class="btn btn-danger" onclick="mergePerson()">Gộp định danh</button>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Person ID</label>
+                        <input type="text" id="person-id" value="${person.person_id}" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Lần ghi nhận cuối</label>
+                        <input type="text" value="${formatDateTime(person.last_seen)}" readonly>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Họ và tên *</label>
+                        <input type="text" id="person-name" value="${person.person_name}" placeholder="Nhập họ tên...">
+                    </div>
+                    <div class="form-group">
+                        <label>Số CCCD/CMND</label>
+                        <input type="text" id="id-number" value="${person.id_number || ''}" placeholder="Nhập số CCCD/CMND..." maxlength="12">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Đơn vị công tác</label>
+                    <input type="text" id="group-name" value="${person.group_name || ''}" placeholder="Nhập đơn vị...">
+                </div>
+
+                <div class="form-group">
+                    <label>Số lần ghi nhận</label>
+                    <input type="text" value="${person.encounter_count} lần" readonly>
+                </div>
+
+                ${thumbnailsHtml}
+
+                <div class="button-group">
+                    <button class="btn btn-primary" onclick="savePerson()">💾 Lưu</button>
+                    <button class="btn btn-secondary" onclick="cancelEdit()">✖ Hủy</button>
+                    <button class="btn btn-danger" onclick="deletePerson()" style="margin-left: auto;">🗑️ Xóa định danh</button>
+                </div>
+            `;
+    }
+
+    // Display detection details
+    function displayDetectionDetails(detection, person) {
+        const mainContent = document.getElementById('main-content');
+
+        // Extract relative path from full path for processed frame
+        let processedFramePath = detection.processed_frame_path || '';
+        if (processedFramePath) {
+            // Extract path from 'faces/' onwards
+            const facesIndex = processedFramePath.indexOf('faces/');
+            if (facesIndex !== -1) {
+                processedFramePath = '/' + processedFramePath.substring(facesIndex);
+            } else {
+                processedFramePath = processedFramePath.replace('faces/', '/faces/');
+            }
+        }
+
+        const processedFrameHtml = processedFramePath ? `
+                <div class="processed-frame-display">
+                    <div class="processed-frame-header">
+                        <span>📸 Ảnh phát hiện (có khung bao khuôn mặt)</span>
+                        <span class="zoom-hint">🔍 Click để phóng to</span>
+                    </div>
+                    <img src="${processedFramePath}" alt="Processed frame" onerror="this.onerror=null; this.parentElement.innerHTML='<div style=\\'padding:20px;text-align:center;color:#dc3545;\\'>⚠️ Không tìm thấy ảnh</div>'">
+                </div>
+            ` : '<div style="padding:20px;text-align:center;color:#6c757d;">📷 Không có ảnh phát hiện</div>';
+
+        // Full frame display (optional)
+        let fullFramePath = detection.full_frame_path || '';
+        if (fullFramePath) {
+            const facesIndex = fullFramePath.indexOf('faces/');
+            if (facesIndex !== -1) {
+                fullFramePath = '/' + fullFramePath.substring(facesIndex);
+            } else {
+                fullFramePath = fullFramePath.replace('faces/', '/faces/');
+            }
+        }
+
+        const fullFrameHtml = fullFramePath ? `
+                <div class="processed-frame-display" style="margin-top: 15px;">
+                    <div class="processed-frame-header">
+                        <span>🖼️ Ảnh gốc 8MP (Full Frame)</span>
+                        <span class="zoom-hint">🔍 Click để phóng to</span>
+                    </div>
+                    <img src="${fullFramePath}" alt="Full frame" onerror="this.style.display='none'; this.parentElement.querySelector('.processed-frame-header').innerHTML='🖼️ Ảnh gốc 8MP (không khả dụng)'">
+                </div>
+            ` : '';
+
+        // Face crop image
+        let faceCropPath = detection.image_path || '';
+        if (faceCropPath) {
+            const facesIndex = faceCropPath.indexOf('faces/');
+            if (facesIndex !== -1) {
+                faceCropPath = '/' + faceCropPath.substring(facesIndex);
+            } else {
+                faceCropPath = faceCropPath.replace('faces/', '/faces/');
+            }
+        }
+
+        const faceCropHtml = faceCropPath ? `
+                <div class="processed-frame-display" style="margin-top: 15px;">
+                    <div class="processed-frame-header">
+                        <span>👤 Ảnh khuôn mặt (Face Crop)</span>
+                        <span class="zoom-hint">🔍 Click để phóng to</span>
+                    </div>
+                    <img src="${faceCropPath}" alt="Face crop" onerror="this.style.display='none'">
+                </div>
+            ` : '';
+
+        mainContent.innerHTML = `
+                <div id="alert-container"></div>
+
+                <h2 style="margin-bottom: 15px; color: #495057; font-size: 18px;">Chi tiết phát hiện</h2>
+
+                ${processedFrameHtml}
+                ${fullFrameHtml}
+                ${faceCropHtml}
+
+                <div class="form-row" style="margin-top: 15px;">
+                    <div class="form-group">
+                        <label>Person ID</label>
+                        <input type="text" id="person-id" value="${detection.person_id}" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Thời gian phát hiện</label>
+                        <input type="text" value="${formatDateTime(detection.detection_timestamp)}" readonly>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Họ và tên *</label>
+                        <input type="text" id="person-name" value="${person.person_name}" placeholder="Nhập họ tên...">
+                    </div>
+                    <div class="form-group">
+                        <label>Số CCCD/CMND</label>
+                        <input type="text" id="id-number" value="${person.id_number || ''}" placeholder="Nhập số CCCD/CMND..." maxlength="12">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Đơn vị công tác</label>
+                    <input type="text" id="group-name" value="${person.group_name || ''}" placeholder="Nhập đơn vị...">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Trạng thái</label>
+                        <input type="text" value="${detection.is_new ? 'NEW - Người mới' : 'KNOWN - Đã biết'}" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Độ tương đồng</label>
+                        <input type="text" value="${Math.round(detection.similarity * 100)}%" readonly>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Camera</label>
+                        <input type="text" value="Camera ${detection.camera_id} (${detection.camera_ip})" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Số lần gặp</label>
+                        <input type="text" value="${detection.encounter_count} lần" readonly>
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button class="btn btn-primary" onclick="savePersonFromDetection('${detection.person_id}')">💾 Lưu cập nhật</button>
+                    <button class="btn btn-secondary" onclick="viewPersonDetails('${detection.person_id}')">👤 Xem chi tiết person</button>
+                </div>
+            `;
+
+        // Add zoom handlers to images
+        setTimeout(() => addImageZoomHandlers(), 100);
+    }
+
+    // Format datetime
+    function formatDateTime(isoString) {
+        if (!isoString) return 'N/A';
+        const date = new Date(isoString);
+        return date.toLocaleString('vi-VN');
+    }
+
+    // Save person
+    async function savePerson() {
+        const personName = document.getElementById('person-name').value.trim();
+        const idNumber = document.getElementById('id-number').value.trim();
+        const groupName = document.getElementById('group-name').value.trim();
+
+        if (!personName) {
+            showAlert('Vui lòng nhập họ tên', 'error');
+            return;
+        }
+
+        if (idNumber && !/^\d{9,12}$/.test(idNumber)) {
+            showAlert('Số CCCD/CMND phải là 9-12 chữ số', 'error');
+            return;
+        }
+
+        try {
+            const personId = currentSelectionType === 'person' ? currentPersonId :
+                document.getElementById('person-id').value;
+
+            const response = await fetch(`/api/person/${personId}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    person_name: personName,
+                    id_number: idNumber,
+                    group_name: groupName
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showAlert('Đã lưu thông tin thành công!', 'success');
+                await loadPersons();
+                await loadRecentDetections();
+            } else {
+                showAlert('Lỗi khi lưu: ' + result.message, 'error');
+            }
+
+        } catch (error) {
+            console.error('Error saving person:', error);
+            showAlert('Lỗi khi lưu thông tin', 'error');
+        }
+    }
+
+    // Save person from detection
+    async function savePersonFromDetection(personId) {
+        const personName = document.getElementById('person-name').value.trim();
+        const idNumber = document.getElementById('id-number').value.trim();
+        const groupName = document.getElementById('group-name').value.trim();
+
+        if (!personName) {
+            showAlert('Vui lòng nhập họ tên', 'error');
+            return;
+        }
+
+        if (idNumber && !/^\d{9,12}$/.test(idNumber)) {
+            showAlert('Số CCCD/CMND phải là 9-12 chữ số', 'error');
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/person/${personId}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    person_name: personName,
+                    id_number: idNumber,
+                    group_name: groupName
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showAlert('Đã lưu thông tin thành công!', 'success');
+                await loadPersons();
+                await loadRecentDetections();
+            } else {
+                showAlert('Lỗi khi lưu: ' + result.message, 'error');
+            }
+
+        } catch (error) {
+            console.error('Error saving person:', error);
+            showAlert('Lỗi khi lưu thông tin', 'error');
+        }
+    }
+
+    // View person details
+    function viewPersonDetails(personId) {
+        selectPerson(personId);
+    }
+
+    // Merge person
+    async function mergePerson() {
+        const targetId = document.getElementById('merge-with').value.trim();
+
+        if (!targetId) {
+            showAlert('Vui lòng nhập Person ID đích', 'error');
+            return;
+        }
+
+        if (!confirm(`Bạn có chắc muốn gộp định danh này vào ${targetId}?\nThao tác này không thể hoàn tác!`)) {
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/merge', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    source_person_id: currentPersonId,
+                    target_person_id: targetId
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showAlert('Đã gộp định danh thành công!', 'success');
+                await loadPersons();
+                await selectPerson(targetId);
+            } else {
+                showAlert('Lỗi khi gộp: ' + result.message, 'error');
+            }
+
+        } catch (error) {
+            console.error('Error merging persons:', error);
+            showAlert('Lỗi khi gộp định danh', 'error');
+        }
+    }
+
+    // Delete person
+    async function deletePerson() {
+        const personName = document.getElementById('person-name').value;
+
+        if (!confirm(`⚠️ BẠN CÓ CHẮC CHẮN MUỐN XÓA ĐỊNH DANH NÀY?\n\nTên: ${personName}\nID: ${currentPersonId}\n\n⛔ Tất cả dữ liệu và ảnh sẽ bị xóa vĩnh viễn!\nThao tác này KHÔNG THỂ HOÀN TÁC!`)) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/person/${currentPersonId}`, {
+                method: 'DELETE'
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showAlert('Đã xóa định danh thành công!', 'success');
+                await loadPersons();
+                clearMainContent();
+            } else {
+                showAlert('Lỗi khi xóa: ' + result.message, 'error');
+            }
+
+        } catch (error) {
+            console.error('Error deleting person:', error);
+            showAlert('Lỗi khi xóa định danh', 'error');
+        }
+    }
+
+    // Cancel edit
+    function cancelEdit() {
+        if (currentSelectionType === 'person' && currentPersonId) {
+            selectPerson(currentPersonId);
+        } else if (currentSelectionType === 'detection' && currentDetectionId) {
+            selectDetection(currentDetectionId);
+        }
+    }
+
+    // Clear main content
+    function clearMainContent() {
+        const mainContent = document.getElementById('main-content');
+        mainContent.innerHTML = `
+                <div class="empty-state">
+                    <div class="empty-state-icon">✅</div>
+                    <h3>Đã xóa định danh</h3>
+                    <p>Định danh đã được xóa khỏi hệ thống</p>
+                </div>
+            `;
+        currentPersonId = null;
+        currentDetectionId = null;
+        currentSelectionType = null;
+    }
+
+    // Show alert
+    function showAlert(message, type) {
+        const alertContainer = document.getElementById('alert-container');
+        const alertClass = type === 'success' ? 'alert-success' : 'alert-error';
+
+        alertContainer.innerHTML = `
+                <div class="alert ${alertClass} show">
+                    ${message}
+                </div>
+            `;
+
+        setTimeout(() => {
+            alertContainer.innerHTML = '';
+        }, 3000);
+    }
+
+    // Image zoom functions
+    function openImageModal(imageSrc) {
+        const modal = document.getElementById('imageModal');
+        const modalImg = document.getElementById('modalImage');
+        modal.style.display = 'block';
+        modalImg.src = imageSrc;
+        document.body.style.overflow = 'hidden'; // Prevent background scrolling
+    }
+
+    function closeImageModal() {
+        const modal = document.getElementById('imageModal');
+        modal.style.display = 'none';
+        document.body.style.overflow = 'auto'; // Restore scrolling
+    }
+
+    // Close modal with ESC key
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeImageModal();
+        }
+    });
+
+    // Add click event to images after they're loaded
+    function addImageZoomHandlers() {
+        document.querySelectorAll('.processed-frame-display img').forEach(img => {
+            img.onclick = function (e) {
+                e.stopPropagation();
+                openImageModal(this.src);
+            };
+        });
+    }
+
+    // Initialize
+    loadPersons();
+    loadRecentDetections();
+
+    // Refresh recent detections every 5 seconds
+    setInterval(() => {
+        socket.emit('request_recent_detections', {limit: 10});
+    }, 5000);
+</script>
+</body>
+</html>
