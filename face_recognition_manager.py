@@ -381,14 +381,7 @@ class FaceRecognitionManager:
             if abs_yaw > max_yaw_angle:
                 return False, 0.2, f"Yaw angle too large: {abs_yaw:.1f}° (max: {max_yaw_angle}°)", pose_info
 
-            # 4. Boundary check
-            # if np.any(landmarks[:, 0] < 0) or np.any(landmarks[:, 0] >= width):
-            #     return False, 0.0, "Landmarks outside horizontal boundaries", pose_info
-            #
-            # if np.any(landmarks[:, 1] < 0) or np.any(landmarks[:, 1] >= height):
-            #     return False, 0.0, "Landmarks outside vertical boundaries", pose_info
-
-            # 5. Extract key features
+            # 4. Extract key features
             left_eye = landmarks[36:42]
             right_eye = landmarks[42:48]
             nose_tip = landmarks[30]
@@ -403,7 +396,7 @@ class FaceRecognitionManager:
             right_eye_center = np.mean(right_eye, axis=0)
             mouth_center = np.mean([mouth_left, mouth_right], axis=0)
 
-            # 6. Validate vertical positions (relaxed for profiles)
+            # 5. Validate vertical positions (relaxed for profiles)
             # Với profile, một số landmarks có thể bị che nên check linh hoạt hơn
             if pose_type == 'frontal':
                 # Strict anatomy check cho frontal
@@ -418,7 +411,7 @@ class FaceRecognitionManager:
                 if eye_y >= nose_tip[1] + 5:  # Allow 5px tolerance
                     return False, 0.2, "Eyes significantly below nose", pose_info
 
-            # 7. Calculate distances
+            # 6. Calculate distances
             eye_distance = np.linalg.norm(left_eye_center - right_eye_center)
             eye_to_nose_left = np.linalg.norm(left_eye_center - nose_tip)
             eye_to_nose_right = np.linalg.norm(right_eye_center - nose_tip)
@@ -427,11 +420,11 @@ class FaceRecognitionManager:
             mouth_width = np.linalg.norm(mouth_left - mouth_right)
             face_width = np.linalg.norm(jaw_left - jaw_right)
 
-            # 8. Validate proportions (ADJUSTED FOR PROFILES)
+            # 7. Validate proportions (ADJUSTED FOR PROFILES)
             validation_score = 1.0
             issues = []
 
-            # 8.1 Eye-to-face ratio (MORE LENIENT for profiles)
+            # 7.1 Eye-to-face ratio (MORE LENIENT for profiles)
             if eye_distance > 0 and face_width > 0:
                 eye_to_face_ratio = eye_distance / face_width
 
@@ -450,7 +443,7 @@ class FaceRecognitionManager:
                     validation_score -= penalty
                     issues.append(f"Eye-face ratio: {eye_to_face_ratio:.2f}")
 
-            # 8.2 Eye-nose-mouth ratio (ADJUSTED)
+            # 7.2 Eye-nose-mouth ratio (ADJUSTED)
             if avg_eye_to_nose > 0 and nose_to_mouth > 0:
                 eye_nose_ratio = avg_eye_to_nose / nose_to_mouth
 
@@ -466,7 +459,7 @@ class FaceRecognitionManager:
                     validation_score -= penalty
                     issues.append(f"Eye-nose-mouth: {eye_nose_ratio:.2f}")
 
-            # 8.3 Mouth-to-eye ratio (ADJUSTED)
+            # 7.3 Mouth-to-eye ratio (ADJUSTED)
             if eye_distance > 0 and mouth_width > 0:
                 mouth_to_eye_ratio = mouth_width / eye_distance
 
@@ -481,7 +474,7 @@ class FaceRecognitionManager:
                     validation_score -= penalty
                     issues.append(f"Mouth-eye: {mouth_to_eye_ratio:.2f}")
 
-            # 8.4 Minimum face size (ADJUSTED)
+            # 7.4 Minimum face size (ADJUSTED)
             min_face_size = 40 if strict else 30
 
             # Reduce minimum for profiles (perspective makes face appear smaller)
@@ -494,7 +487,7 @@ class FaceRecognitionManager:
                 validation_score -= 0.3
                 issues.append(f"Small face: {eye_distance:.1f}px")
 
-            # 8.5 Symmetry (SIGNIFICANTLY RELAXED for profiles)
+            # 7.5 Symmetry (SIGNIFICANTLY RELAXED for profiles)
             eye_height_diff = abs(left_eye_center[1] - right_eye_center[1])
 
             if eye_distance > 0:
@@ -515,7 +508,7 @@ class FaceRecognitionManager:
                     validation_score -= penalty
                     issues.append(f"Eye asymmetry: {eye_asymmetry:.2f}")
 
-            # 8.6 Mouth asymmetry (RELAXED)
+            # 7.6 Mouth asymmetry (RELAXED)
             mouth_height_diff = abs(mouth_left[1] - mouth_right[1])
 
             if mouth_width > 0:
@@ -532,11 +525,11 @@ class FaceRecognitionManager:
                     validation_score -= penalty
                     issues.append(f"Mouth asymmetry: {mouth_asymmetry:.2f}")
 
-            # 9. Bonus for good pose
+            # 8. Bonus for good pose
             if pose_type == 'frontal':
                 validation_score += 0.1  # Bonus for frontal faces
 
-            # 10. Determine validity (ADJUSTED THRESHOLDS)
+            # 9. Determine validity (ADJUSTED THRESHOLDS)
             # Profile faces generally have lower scores, so adjust threshold
             if pose_type == 'frontal':
                 threshold = 0.5 if strict else 0.3
@@ -547,7 +540,7 @@ class FaceRecognitionManager:
 
             is_valid = validation_score >= threshold
 
-            # 11. Prepare reason
+            # 10. Prepare reason
             if is_valid:
                 reason = f"Valid {pose_type} face (yaw: {abs_yaw:.1f}°)"
                 if issues:
