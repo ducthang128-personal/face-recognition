@@ -693,7 +693,7 @@ class HikvisionFaceDetector:
         logger.info("🎬 Starting frame processing...")
 
         # Biến cho adaptive frame processing
-        default_process_every_n_frames = 3  # Giá trị mặc định khi không có khuôn mặt
+        default_process_every_n_frames = 5  # Giá trị mặc định khi không có khuôn mặt
         active_process_every_n_frames = 1  # Giá trị khi có khuôn mặt
         consecutive_empty_frames = 0  # Đếm số frame liên tiếp không có khuôn mặt
         empty_frames_threshold = 3  # Số frame trống trước khi quay về skip mode
@@ -982,7 +982,7 @@ class HikvisionFaceDetector:
 
 if __name__ == "__main__":
     CAMERA_CONFIG = {
-        "ip_address": "192.100.0.54",
+        "ip_address": "192.168.1.104",
         "username": "admin",
         "password": "X0p!W8oQ",
         "channel_id": "1",
